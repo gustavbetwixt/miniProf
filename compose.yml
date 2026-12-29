@@ -1,0 +1,9 @@
+services:
+  db:
+    image: docker.io/postgres:19
+    restart: always
+    shm_size: 128 mb
+    ports:
+      - 5432:5432
+    env_file:
+      - .env
