@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS prompt_events (
   brand_mentioned text[][],
   cited_domain text[][],
   latency_ms int,
-  status varchar(3)
+  status int
 );
 
 CREATE INDEX IF NOT EXISTS idx_prompt_events_brands_gin ON prompt_events USING GIN (brand_mentioned);

@@ -15,8 +15,9 @@
 import psycopg
 import sys
 
+from datetime import timezone
 from faker import Faker
-from random import randint, uniform, choice
+from random import randint, choices
 from os import environ
 
 fake = Faker("en_US")
@@ -33,6 +34,13 @@ model_families = [
     "DeepSeek",
 ]
 
+brands = [fake.company() for _ in range(50)]
+
+brand_weights = [randint(1, 50) for _ in range(50)]
+
+domains = [fake.domain_name(randint(1, 3)) for _ in range(50)]
+
+domain_weights = [randint(1, 50) for _ in range(50)]
 
 with psycopg.connect(conn_info) as conn:
     # load tables and idx if not loaded
@@ -44,22 +52,37 @@ with psycopg.connect(conn_info) as conn:
         sys.exit(1)
     with conn.cursor() as cur:
         cur.execute(statement)
-        conn.commit()
         # seed
-        inserts = []
-        while len(inserts) < 1_000_000:
-            model_family = f"'{choice(model_families)}'"
-            brand_mentioned = ", ".join(
-                [f"'{fake.company()}'" for _ in range(randint(1, 4))]
-            )
-            prompt_text = f"'{fake.sentence()}'"
-            cited_domain = ", ".join(
-                [f"'{fake.domain_name(randint(1, 3))}'" for _ in range(randint(1, 4))]
-            )
-            latency_ms = round(uniform(0.2, 30), 3)
-            status = choice([200, 400, 500, 524, 401])
-            insert = f"""INSERT INTO prompt_events (model_family, prompt_text, cited_domain, brand_mentioned, latency_ms, status) VALUES ({model_family}, {prompt_text}, ARRAY[{cited_domain}], ARRAY[{brand_mentioned}], {latency_ms}, {status});"""
-            inserts.append(insert)
-
-        cur.execute("\n".join(inserts))
+        inserts = 0
+        with cur.copy(
+            "COPY prompt_events (created_at, model_family, prompt_text, cited_domain, brand_mentioned, latency_ms, status) FROM STDIN"
+        ) as copy:
+            while inserts < 1_000_000:
+                created_at = fake.date_time_between(
+                    start_date="-2y", end_date="now", tzinfo=timezone.utc
+                )
+                model_family = choices(
+                    model_families, weights=[35, 30, 20, 2, 3, 5, 3, 2], k=1
+                )
+                brand_mentioned = choices(
+                    brands, weights=brand_weights, k=randint(1, 3)
+                )
+                prompt_text = fake.sentence()
+                cited_domain = choices(domains, weights=domain_weights, k=randint(1, 4))
+                latency_ms = round(randint(200, 30_000), 3)
+                status = choices(
+                    [200, 400, 500, 524, 401], weights=[80, 7, 8, 2, 3], k=1
+                )[0]
+                copy.write_row(
+                    (
+                        created_at,
+                        model_family,
+                        prompt_text,
+                        cited_domain,
+                        brand_mentioned,
+                        latency_ms,
+                        status,
+                    )
+                )
+                inserts += 1
         conn.commit()
