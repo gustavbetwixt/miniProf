@@ -14,11 +14,14 @@
 
 import psycopg
 import sys
+import time
 
 from datetime import timezone
 from faker import Faker
 from random import randint, choices
 from os import environ
+
+start = time.perf_counter()
 
 fake = Faker("en_US")
 conn_info = f"dbname={environ.get('POSTGRES_DB')} user=postgres password={environ.get('POSTGRES_PASSWORD')} host=localhost port=5432"
@@ -63,12 +66,14 @@ with psycopg.connect(conn_info) as conn:
                 )
                 model_family = choices(
                     model_families, weights=[35, 30, 20, 2, 3, 5, 3, 2], k=1
-                )
-                brand_mentioned = choices(
-                    brands, weights=brand_weights, k=randint(1, 3)
+                )[0]
+                brand_mentioned = list(
+                    set(choices(brands, weights=brand_weights, k=randint(1, 3)))
                 )
                 prompt_text = fake.sentence()
-                cited_domain = choices(domains, weights=domain_weights, k=randint(1, 4))
+                cited_domain = list(
+                    set(choices(domains, weights=domain_weights, k=randint(1, 4)))
+                )
                 latency_ms = round(randint(200, 30_000), 3)
                 status = choices(
                     [200, 400, 500, 524, 401], weights=[80, 7, 8, 2, 3], k=1
@@ -86,3 +91,6 @@ with psycopg.connect(conn_info) as conn:
                 )
                 inserts += 1
         conn.commit()
+
+end = time.perf_counter()
+print(f"Execution time: {end - start:.4f} seconds.")

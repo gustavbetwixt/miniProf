@@ -9,5 +9,3 @@ CREATE TABLE IF NOT EXISTS prompt_events (
   status int
 );
 
-CREATE INDEX IF NOT EXISTS idx_prompt_events_brands_gin ON prompt_events USING GIN (brand_mentioned);
-CREATE INDEX IF NOT EXISTS idx_prompt_events_domains_gin ON prompt_events USING GIN (cited_domain);
