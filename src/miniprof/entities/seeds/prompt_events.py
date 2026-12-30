@@ -15,13 +15,11 @@
 import psycopg
 import sys
 import time
-
-from datetime import timezone
+from concurrent.futures import ProcessPoolExecutor
+from datetime import timezone, datetime, timedelta
 from faker import Faker
 from random import randint, choices
 from os import environ
-
-start = time.perf_counter()
 
 fake = Faker("en_US")
 conn_info = f"dbname={environ.get('POSTGRES_DB')} user=postgres password={environ.get('POSTGRES_PASSWORD')} host=localhost port=5432"
@@ -38,59 +36,69 @@ model_families = [
 ]
 
 brands = [fake.company() for _ in range(50)]
-
 brand_weights = [randint(1, 50) for _ in range(50)]
-
 domains = [fake.domain_name(randint(1, 3)) for _ in range(50)]
-
 domain_weights = [randint(1, 50) for _ in range(50)]
+sentences = [fake.sentence for _ in range(5_000)]
 
-with psycopg.connect(conn_info) as conn:
-    # load tables and idx if not loaded
+
+def seed_rows(_worker_id):
+    start = time.perf_counter()
+    now = datetime.now(timezone.utc)
+    two_years_secs = 2 * 365 * 86400
+    with psycopg.connect(conn_info) as conn:
+        with conn.cursor() as cursor:
+            with cursor.copy(
+                "COPY prompt_events (created_at, model_family, prompt_text, cited_domain, brand_mentioned, latency_ms, status) FROM STDIN"
+            ) as copy:
+                for _ in range(100_000):
+                    created_at = now - timedelta(seconds=randint(0, two_years_secs))
+                    model_family = choices(
+                        model_families, weights=[35, 30, 20, 2, 3, 5, 3, 2], k=1
+                    )[0]
+                    brand_mentioned = list(
+                        set(choices(brands, weights=brand_weights, k=randint(1, 3)))
+                    )
+                    prompt_text = fake.sentence()
+                    cited_domain = list(
+                        set(choices(domains, weights=domain_weights, k=randint(1, 4)))
+                    )
+                    latency_ms = round(randint(200, 30_000), 3)
+                    status = choices(
+                        [200, 400, 500, 524, 401], weights=[80, 7, 8, 2, 3], k=1
+                    )[0]
+                    copy.write_row(
+                        (
+                            created_at,
+                            model_family,
+                            prompt_text,
+                            cited_domain,
+                            brand_mentioned,
+                            latency_ms,
+                            status,
+                        )
+                    )
+        conn.commit()
+    print(f"Thread finished in {time.perf_counter() - start:.4f} seconds")
+
+
+# table def``
+
+if __name__ == "__main__":
     try:
         with open("src/miniprof/entities/prompt_events.sql", "r") as table_sql:
             statement = table_sql.read()
     except FileNotFoundError:
         print("prompt_events sql file missing.")
         sys.exit(1)
-    with conn.cursor() as cur:
-        cur.execute(statement)
-        # seed
-        inserts = 0
-        with cur.copy(
-            "COPY prompt_events (created_at, model_family, prompt_text, cited_domain, brand_mentioned, latency_ms, status) FROM STDIN"
-        ) as copy:
-            while inserts < 1_000_000:
-                created_at = fake.date_time_between(
-                    start_date="-2y", end_date="now", tzinfo=timezone.utc
-                )
-                model_family = choices(
-                    model_families, weights=[35, 30, 20, 2, 3, 5, 3, 2], k=1
-                )[0]
-                brand_mentioned = list(
-                    set(choices(brands, weights=brand_weights, k=randint(1, 3)))
-                )
-                prompt_text = fake.sentence()
-                cited_domain = list(
-                    set(choices(domains, weights=domain_weights, k=randint(1, 4)))
-                )
-                latency_ms = round(randint(200, 30_000), 3)
-                status = choices(
-                    [200, 400, 500, 524, 401], weights=[80, 7, 8, 2, 3], k=1
-                )[0]
-                copy.write_row(
-                    (
-                        created_at,
-                        model_family,
-                        prompt_text,
-                        cited_domain,
-                        brand_mentioned,
-                        latency_ms,
-                        status,
-                    )
-                )
-                inserts += 1
-        conn.commit()
 
-end = time.perf_counter()
-print(f"Execution time: {end - start:.4f} seconds.")
+    with psycopg.connect(conn_info) as conn:
+        with conn.cursor() as cur:
+            cur.execute(statement)
+            conn.commit()
+
+    start = time.perf_counter()
+    with ProcessPoolExecutor(max_workers=10) as pool:
+        list(pool.map(seed_rows, range(10)))
+
+    print(f"Execution time: {time.perf_counter() - start:.4f} seconds.")
