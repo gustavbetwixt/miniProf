@@ -1,0 +1,13 @@
+Subquery Scan on error_rate  (cost=158155.66..173157.22 rows=8 width=59) (actual time=635.340..939.786 rows=8.00 loops=1)
+  Buffers: shared hit=8542 read=22852, temp read=4590 written=4611
+  ->  GroupAggregate  (cost=158155.66..173157.02 rows=8 width=27) (actual time=635.332..939.739 rows=8.00 loops=1)
+        Group Key: prompt_events.model_family
+        Buffers: shared hit=8542 read=22852, temp read=4590 written=4611
+        ->  Sort  (cost=158155.66..160655.87 rows=1000084 width=15) (actual time=465.236..647.200 rows=1000000.00 loops=1)
+              Sort Key: prompt_events.model_family
+              Sort Method: external merge  Disk: 26736kB
+              Buffers: shared hit=8542 read=22852, temp read=3342 written=3356
+              ->  Seq Scan on prompt_events  (cost=0.00..41394.84 rows=1000084 width=15) (actual time=0.097..152.454 rows=1000000.00 loops=1)
+                    Buffers: shared hit=8542 read=22852
+Planning Time: 0.124 ms
+Execution Time: 941.749 ms

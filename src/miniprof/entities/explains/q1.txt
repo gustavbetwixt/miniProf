@@ -1,0 +1,54 @@
+                                                                            QUERY PLAN                                                                             
+-------------------------------------------------------------------------------------------------------------------------------------------------------------------
+ Incremental Sort  (cost=48373.38..48416.17 rows=400 width=84) (actual time=190.434..194.247 rows=1538.00 loops=1)
+   Sort Key: re.event_date DESC, (count(*)) DESC, brand.brand
+   Presorted Key: re.event_date
+   Full-sort Groups: 31  Sort Method: quicksort  Average Memory: 27kB  Peak Memory: 27kB
+   Buffers: shared hit=6210 read=26048
+   CTE recent_events
+     ->  Gather  (cost=1000.00..44461.13 rows=38791 width=67) (actual time=0.241..44.126 rows=39540.00 loops=1)
+           Workers Planned: 2
+           Workers Launched: 2
+           Buffers: shared hit=6210 read=26048
+           ->  Parallel Seq Scan on prompt_events  (cost=0.00..39582.03 rows=16163 width=67) (actual time=0.018..123.646 rows=13180.00 loops=3)
+                 Filter: (created_at > (now() - '30 days'::interval))
+                 Rows Removed by Filter: 320153
+                 Buffers: shared hit=6210 read=26048
+   ->  Finalize GroupAggregate  (cost=3912.08..3944.03 rows=400 width=84) (actual time=190.296..193.301 rows=1538.00 loops=1)
+         Group Key: re.event_date, brand.brand, me.full_load
+         Buffers: shared hit=6210 read=26048
+         ->  Incremental Sort  (cost=3912.08..3930.03 rows=400 width=52) (actual time=190.284..192.029 rows=1538.00 loops=1)
+               Sort Key: re.event_date DESC, brand.brand, me.full_load
+               Presorted Key: re.event_date
+               Full-sort Groups: 31  Sort Method: quicksort  Average Memory: 27kB  Peak Memory: 27kB
+               Buffers: shared hit=6210 read=26048
+               ->  Merge Join  (cost=3912.03..3919.03 rows=400 width=52) (actual time=190.221..190.697 rows=1538.00 loops=1)
+                     Merge Cond: (re.event_date = me.event_date)
+                     Buffers: shared hit=6210 read=26048
+                     ->  Sort  (cost=2930.62..2931.62 rows=400 width=44) (actual time=178.121..178.279 rows=1538.00 loops=1)
+                           Sort Key: re.event_date DESC
+                           Sort Method: quicksort  Memory: 122kB
+                           Buffers: shared hit=6210 read=26048
+                           ->  Partial HashAggregate  (cost=2909.33..2913.33 rows=400 width=44) (actual time=177.514..177.810 rows=1538.00 loops=1)
+                                 Group Key: re.event_date, brand.brand
+                                 Batches: 1  Memory Usage: 201kB
+                                 Buffers: shared hit=6210 read=26048
+                                 ->  Nested Loop  (cost=0.00..2327.46 rows=77582 width=36) (actual time=0.257..140.025 rows=77507.00 loops=1)
+                                       Buffers: shared hit=6210 read=26048
+                                       ->  CTE Scan on recent_events re  (cost=0.00..775.82 rows=38791 width=36) (actual time=0.245..59.946 rows=39540.00 loops=1)
+                                             Storage: Memory  Maximum Storage: 4034kB
+                                             Buffers: shared hit=6210 read=26048
+                                       ->  Function Scan on unnest brand  (cost=0.00..0.02 rows=2 width=32) (actual time=0.001..0.001 rows=1.96 loops=39540)
+                     ->  Sort  (cost=981.42..981.92 rows=200 width=12) (actual time=12.094..12.096 rows=31.00 loops=1)
+                           Sort Key: me.event_date DESC
+                           Sort Method: quicksort  Memory: 25kB
+                           ->  Subquery Scan on me  (cost=969.77..973.77 rows=200 width=12) (actual time=12.069..12.079 rows=31.00 loops=1)
+                                 ->  HashAggregate  (cost=969.77..971.77 rows=200 width=12) (actual time=12.067..12.073 rows=31.00 loops=1)
+                                       Group Key: recent_events.event_date
+                                       Batches: 1  Memory Usage: 32kB
+                                       ->  CTE Scan on recent_events  (cost=0.00..775.82 rows=38791 width=4) (actual time=0.001..4.327 rows=39540.00 loops=1)
+                                             Storage: Memory  Maximum Storage: 4034kB
+ Planning Time: 0.341 ms
+ Execution Time: 194.471 ms
+(50 rows)
+

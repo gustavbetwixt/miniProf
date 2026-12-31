@@ -39,10 +39,30 @@ Solution:
 ```sql
 -- mentions in the last 30 days per brand
 EXPLAIN (ANALYZE, BUFFERS)
-select brand, count(*) 
-from prompt_events, unnest(brand_mentioned) as brand 
-where created_at >= NOW() - INTERVAL '30 days' 
-group by brand;
+WITH recent_events AS (
+    SELECT
+        created_at::date AS event_date,
+        brand_mentioned
+    FROM prompt_events
+    WHERE created_at > NOW() - INTERVAL '30 days'
+),
+month_events AS (
+    SELECT
+        event_date,
+        COUNT(*) AS full_load
+    FROM recent_events
+    GROUP BY event_date
+)
+SELECT
+    brand,
+    re.event_date,
+    COUNT(*) AS appearances,
+    ROUND((COUNT(*) * 100.0) / NULLIF(me.full_load, 0), 2) AS representation
+FROM recent_events re
+JOIN month_events me ON me.event_date = re.event_date
+CROSS JOIN LATERAL unnest(re.brand_mentioned) AS brand
+GROUP BY brand, re.event_date, me.full_load
+ORDER BY re.event_date DESC, appearances DESC, brand ASC; \g q1.txt
 ```
 
 ```sql

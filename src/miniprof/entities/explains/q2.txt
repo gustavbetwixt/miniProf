@@ -1,0 +1,45 @@
+Subquery Scan on domain_counts  (cost=58865.35..58870.21 rows=16 width=47) (actual time=1012.401..1014.805 rows=80.00 loops=1)
+  Buffers: shared hit=8934 read=22476
+  ->  WindowAgg  (cost=58865.35..58870.05 rows=16 width=55) (actual time=1012.400..1014.792 rows=80.00 loops=1)
+        Window: w1 AS (PARTITION BY prompt_events.model_family ORDER BY (count(*)), domain.domain ROWS UNBOUNDED PRECEDING)
+        Run Condition: (row_number() OVER w1 <= 10)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=8934 read=22476
+        ->  Incremental Sort  (cost=58865.04..58869.73 rows=16 width=47) (actual time=1012.387..1014.699 rows=392.00 loops=1)
+              Sort Key: prompt_events.model_family, (count(*)) DESC, domain.domain
+              Presorted Key: prompt_events.model_family
+              Full-sort Groups: 8  Sort Method: quicksort  Average Memory: 27kB  Peak Memory: 27kB
+              Buffers: shared hit=8934 read=22476
+              ->  Finalize GroupAggregate  (cost=58864.42..58869.29 rows=16 width=47) (actual time=1012.262..1014.437 rows=392.00 loops=1)
+                    Group Key: prompt_events.model_family, domain.domain
+                    Buffers: shared hit=8934 read=22476
+                    ->  Gather Merge  (cost=58864.42..58868.85 rows=38 width=47) (actual time=1012.252..1014.132 rows=1176.00 loops=1)
+                          Workers Planned: 2
+                          Workers Launched: 2
+                          Buffers: shared hit=8934 read=22476
+                          ->  Sort  (cost=57864.40..57864.44 rows=16 width=47) (actual time=1009.585..1009.615 rows=392.00 loops=3)
+                                Sort Key: prompt_events.model_family, domain.domain
+                                Sort Method: quicksort  Memory: 47kB
+                                Buffers: shared hit=8934 read=22476
+                                Worker 0:  Sort Method: quicksort  Memory: 47kB
+                                Worker 1:  Sort Method: quicksort  Memory: 47kB
+                                ->  Partial HashAggregate  (cost=57863.92..57864.08 rows=16 width=47) (actual time=1009.012..1009.075 rows=392.00 loops=3)
+                                      Group Key: prompt_events.model_family, domain.domain
+                                      Batches: 1  Memory Usage: 80kB
+                                      Buffers: shared hit=8918 read=22476
+                                      Worker 0:  Batches: 1  Memory Usage: 80kB
+                                      Worker 1:  Batches: 1  Memory Usage: 80kB
+                                      ->  Nested Loop  (cost=0.01..51613.39 rows=833403 width=39) (actual time=0.294..726.381 rows=809645.33 loops=3)
+                                            Buffers: shared hit=8918 read=22476
+                                            ->  Parallel Seq Scan on prompt_events  (cost=0.00..35561.02 rows=416702 width=95) (actual time=0.091..52.094 rows=333333.33 loops=3)
+                                                  Buffers: shared hit=8918 read=22476
+                                            ->  Memoize  (cost=0.01..0.03 rows=2 width=32) (actual time=0.001..0.001 rows=2.43 loops=1000000)
+                                                  Cache Key: prompt_events.cited_domain
+                                                  Cache Mode: binary
+                                                  Estimates: capacity=18935 distinct keys=18935 lookups=416702 hit percent=95.46%
+                                                  Hits: 243627  Misses: 94068  Evictions: 71860  Overflows: 0  Memory Usage: 8193kB
+                                                  Worker 0:  Hits: 240861  Misses: 93535  Evictions: 71357  Overflows: 0  Memory Usage: 8193kB
+                                                  Worker 1:  Hits: 236053  Misses: 91856  Evictions: 69661  Overflows: 0  Memory Usage: 8193kB
+                                                  ->  Function Scan on unnest domain  (cost=0.00..0.02 rows=2 width=32) (actual time=0.001..0.001 rows=3.65 loops=279459)
+Planning Time: 0.208 ms
+Execution Time: 1015.193 ms
