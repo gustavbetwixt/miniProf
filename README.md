@@ -33,3 +33,57 @@ Solution:
 - Use processes each process has its own PSQL connection, the main process runs the Faker methods, the others just pick from the pre generated data
 - Another improvement was using timedelta for computing timestamps
 - add the __main__ guard required by windows and OSX for the processes pool executor, child processes do not re run the table setup
+
+## Queries
+
+```sql
+// mentions in the last 30 days per brand
+EXPLAIN (ANALYZE, BUFFERS)
+select brand, count(*) 
+from prompt_events, unnest(brand_mentioned) as brand 
+where created_at >= NOW() - INTERVAL '30 days' 
+group by brand;
+```
+
+```sql
+// Top 10 cited domains per model family
+EXPLAIN (ANALYZE, BUFFERS)
+WITH domain_counts AS (
+    SELECT
+        model_family,
+        domain,
+        COUNT(*) AS appearances,
+        ROW_NUMBER() OVER (
+            PARTITION BY model_family
+            ORDER BY COUNT(*) DESC, domain ASC
+        ) AS rn
+    FROM prompt_events
+    CROSS JOIN LATERAL unnest(cited_domain) AS domain
+    GROUP BY model_family, domain
+)
+SELECT
+    model_family,
+    domain,
+    appearances
+FROM domain_counts
+WHERE rn <= 10
+ORDER BY model_family, appearances DESC, domain ASC;
+```
+
+```sql
+\\ p95 latency and error rate per model family
+EXPLAIN (ANALYZE, BUFFERS)
+WITH error_rate as (
+select 
+  model_family,
+  COUNT(*) as total_requests,
+  COUNT(*) FILTER (where status >= 400) as errors
+from prompt_events
+group by model_family
+)
+select model_family,
+total_requests,
+errors,
+round((errors * 100.0) / NULLIF(total_requests, 0), 2) as error_rate
+from error_rate;
+```
