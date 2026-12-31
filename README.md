@@ -37,7 +37,7 @@ Solution:
 ## Queries
 
 ```sql
-// mentions in the last 30 days per brand
+-- mentions in the last 30 days per brand
 EXPLAIN (ANALYZE, BUFFERS)
 select brand, count(*) 
 from prompt_events, unnest(brand_mentioned) as brand 
@@ -46,7 +46,7 @@ group by brand;
 ```
 
 ```sql
-// Top 10 cited domains per model family
+-- Top 10 cited domains per model family
 EXPLAIN (ANALYZE, BUFFERS)
 WITH domain_counts AS (
     SELECT
@@ -71,11 +71,12 @@ ORDER BY model_family, appearances DESC, domain ASC;
 ```
 
 ```sql
-\\ p95 latency and error rate per model family
+-- p95 latency and error rate per model family
 EXPLAIN (ANALYZE, BUFFERS)
 WITH error_rate as (
 select 
   model_family,
+  PERCENTILE_DISC(0.95) WITHIN GROUP (ORDER BY latency_ms) as p95,
   COUNT(*) as total_requests,
   COUNT(*) FILTER (where status >= 400) as errors
 from prompt_events
@@ -84,6 +85,7 @@ group by model_family
 select model_family,
 total_requests,
 errors,
+p95,
 round((errors * 100.0) / NULLIF(total_requests, 0), 2) as error_rate
 from error_rate;
 ```

@@ -39,7 +39,7 @@ brands = [fake.company() for _ in range(50)]
 brand_weights = [randint(1, 50) for _ in range(50)]
 domains = [fake.domain_name(randint(1, 3)) for _ in range(50)]
 domain_weights = [randint(1, 50) for _ in range(50)]
-sentences = [fake.sentence for _ in range(5_000)]
+sentences = [fake.sentence() for _ in range(5_000)]
 
 
 def seed_rows(_worker_id):
@@ -51,7 +51,7 @@ def seed_rows(_worker_id):
             with cursor.copy(
                 "COPY prompt_events (created_at, model_family, prompt_text, cited_domain, brand_mentioned, latency_ms, status) FROM STDIN"
             ) as copy:
-                for _ in range(100_000):
+                for _ in range(250_000):
                     created_at = now - timedelta(seconds=randint(0, two_years_secs))
                     model_family = choices(
                         model_families, weights=[35, 30, 20, 2, 3, 5, 3, 2], k=1
@@ -59,7 +59,7 @@ def seed_rows(_worker_id):
                     brand_mentioned = list(
                         set(choices(brands, weights=brand_weights, k=randint(1, 3)))
                     )
-                    prompt_text = fake.sentence()
+                    prompt_text = choices(sentences, k=1)[0]
                     cited_domain = list(
                         set(choices(domains, weights=domain_weights, k=randint(1, 4)))
                     )
@@ -98,7 +98,7 @@ if __name__ == "__main__":
             conn.commit()
 
     start = time.perf_counter()
-    with ProcessPoolExecutor(max_workers=10) as pool:
-        list(pool.map(seed_rows, range(10)))
+    with ProcessPoolExecutor(max_workers=4) as pool:
+        list(pool.map(seed_rows, range(4)))
 
     print(f"Execution time: {time.perf_counter() - start:.4f} seconds.")
